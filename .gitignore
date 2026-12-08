@@ -1,0 +1,7 @@
+.DS_Store
+# secrets and private data, never commit
+private/config.php
+private/data.sqlite
+private/uploads/
+private/rate/
+private/leads-fallback.csv
