@@ -477,6 +477,7 @@ function meta_process_lead(array $lead, bool $notify = true): array
         $assignee = (int)$u->fetchColumn();
     }
 
+    try {
     $pdo->prepare('INSERT INTO enquiries (source, child_name, child_age, parent_name, relation, email, phone, class_applying, curriculum, message, status, assigned_to, created_at, updated_at, external_id, campaign_id, campaign_name, adset_name, ad_id, ad_name, form_name, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         ->execute([
             'meta', $child ?: null, clean_line((string)($f['child_age'] ?? ''), 30) ?: null, $parent, $relation ?: null, $email ?: null,
@@ -484,9 +485,18 @@ function meta_process_lead(array $lead, bool $notify = true): array
             clean_line((string)($f['curriculum'] ?? ''), 30) ?: null, $message ?: null, $defaults['status'], $assignee ?: null, $created, now(),
             $leadgen, (string)($lead['campaign_id'] ?? '') ?: null, clean_line((string)($lead['campaign_name'] ?? ''), 190) ?: null,
             clean_line((string)($lead['adset_name'] ?? ''), 190) ?: null, (string)($lead['ad_id'] ?? '') ?: null,
-            clean_line((string)($lead['ad_name'] ?? ''), 190) ?: null, clean_line((string)($form['name'] ?? ''), 190) ?: null,
+            clean_line((string)($lead['ad_name'] ?? ''), 190) ?: null, clean_line((string)($form['name'] ?? ($lead['form_name'] ?? '')), 190) ?: null,
             json_encode($extra, JSON_UNESCAPED_UNICODE),
         ]);
+    } catch (PDOException $ex) {
+        // The same lead was saved a moment ago by something else (a webhook and a refresh at the same time): the unique index stopped the copy.
+        $st->execute([$leadgen]);
+        $dup = $st->fetchColumn();
+        if ($dup) {
+            return ['enquiry_id' => (int)$dup, 'created' => false];
+        }
+        throw $ex;
+    }
     $id = (int)$pdo->lastInsertId();
     log_activity('enquiry', $id, null, 'created', 'Lead received from Meta Ads' . ($form && $form['name'] ? ' (form: ' . $form['name'] . ')' : ''), null, $created);
 
@@ -654,12 +664,23 @@ function meta_backfill_leads(int $sinceTs, bool $notify = false, int $budgetSeco
     $complete = true;
     $out = ['created' => 0, 'existing' => 0, 'failed' => 0];
     $forms = db()->query('SELECT form_id FROM meta_forms')->fetchAll();
+    $formErrors = 0;
+    $lastError = null;
     foreach ($forms as $f) {
         $params = ['fields' => META_LEAD_FIELDS, 'limit' => 100];
         if ($sinceTs > 0) {
             $params['filtering'] = json_encode([['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $sinceTs]]);
         }
-        foreach (meta_get_all((string)$f['form_id'] . '/leads', $params, 50, meta_data_token()) as $lead) {
+        try {
+            $formLeads = meta_get_all((string)$f['form_id'] . '/leads', $params, 50, meta_data_token());
+        } catch (Throwable $ex) {
+            $formErrors++;                                  // e.g. a form that was deleted on Meta: carry on with the others
+            $lastError = $ex;
+            $complete = false;
+            meta_log('error', 'Could not read the leads of form ' . $f['form_id'] . ': ' . $ex->getMessage());
+            continue;
+        }
+        foreach ($formLeads as $lead) {
             if (time() - $t0 > $budgetSeconds) {
                 $complete = false;
                 break 2;
@@ -676,6 +697,9 @@ function meta_backfill_leads(int $sinceTs, bool $notify = false, int $budgetSeco
                 meta_log('error', 'Catch-up lead ' . ($lead['id'] ?? '?') . ': ' . $ex->getMessage());
             }
         }
+    }
+    if ($forms && $formErrors === count($forms) && $lastError) {
+        throw $lastError;                                   // every form failed: Meta itself is the problem (token, permission, outage)
     }
     if ($complete) {
         meta_set('last_sync_leads', now());
@@ -824,6 +848,15 @@ function meta_check_connection(): array
             $res['subscription'] = ['ok' => false, 'text' => 'Instant alerts are not set up (' . $ex->getMessage() . '). That is fine: new leads are fetched from Meta each time someone signs in, and with the Refresh button.'];
         }
     }
+    $res['sheet'] = ['ok' => true, 'text' => 'Not set up (optional backup: see the section below)'];
+    if (meta_sheet_configured()) {
+        try {
+            $n = count(meta_sheet_leads(meta_sheet_fetch())['leads']);
+            $res['sheet'] = ['ok' => true, 'text' => 'Readable: ' . $n . ' leads in the sheet'];
+        } catch (Throwable $ex) {
+            $res['sheet'] = ['ok' => false, 'text' => $ex->getMessage()];
+        }
+    }
     $res['webhook'] = (string)config('meta_app_secret', '') !== '' && (string)config('meta_verify_token', '') !== ''
         ? ['ok' => true, 'text' => 'Secrets are set in config.php']
         : ['ok' => false, 'text' => 'meta_app_secret and meta_verify_token are not both set in config.php'];
@@ -869,47 +902,282 @@ function meta_money(float $v): string
     return $sym . number_format($v, 2);
 }
 
-// ------------------------------------------------------------------------------ refresh on sign-in and on demand
-/** True when Meta is connected well enough to fetch from (token and Page ID set, tables ready). */
-function meta_refresh_enabled(): bool
+// ------------------------------------------------------------------------------ backup: the Google Sheet that Meta also writes leads into
+function meta_sheet_base(): string
 {
-    return meta_schema_ready() && meta_token() !== '' && trim(meta_setting('page_id')) !== '';
+    return rtrim((string)config('meta_sheet_base', 'https://docs.google.com/spreadsheets'), '/');
+}
+
+function meta_sheet_configured(): bool
+{
+    return meta_setting('sheet_id') !== '';
+}
+
+/** Pulls the sheet id and the tab number (gid) out of a pasted Google Sheets link, or a bare sheet id. @return array{0: string, 1: string} */
+function meta_sheet_parse_link(string $link): array
+{
+    $link = trim($link);
+    $id = '';
+    $gid = '0';
+    if (preg_match('~/spreadsheets/d/([A-Za-z0-9_-]{20,})~', $link, $m)) {
+        $id = $m[1];
+    } elseif (preg_match('/^[A-Za-z0-9_-]{20,}$/', $link)) {
+        $id = $link;
+    }
+    if (preg_match('/[#?&]gid=(\d{1,12})/', $link, $m)) {
+        $gid = $m[1];
+    }
+    return [$id, $gid];
+}
+
+/** Downloads the sheet as CSV. The sheet must be shared as "Anyone with the link can view". */
+function meta_sheet_fetch(): string
+{
+    $id = meta_setting('sheet_id');
+    $gid = (int)meta_setting('sheet_gid', '0');
+    if (!preg_match('/^[A-Za-z0-9_-]{20,}$/', $id)) {
+        throw new MetaException('No Google Sheet link is saved yet.');
+    }
+    $url = meta_sheet_base() . '/d/' . $id . '/export?format=csv&gid=' . $gid;
+    $body = false;
+    $status = 0;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+                 CURLOPT_HTTPHEADER => ['Accept: text/csv']];
+        if (stripos($url, 'https://') === 0 && defined('CURLOPT_REDIR_PROTOCOLS') && defined('CURLPROTO_HTTPS')) {
+            $opts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;           // a redirect may never downgrade to plain http
+        }
+        curl_setopt_array($ch, $opts);
+        $body = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($body === false) {
+            throw new MetaException('Could not reach Google Sheets: ' . $err);
+        }
+    } else {
+        $http = ['method' => 'GET', 'timeout' => 30, 'ignore_errors' => true, 'follow_location' => 1, 'max_redirects' => 5];
+        $body = @file_get_contents($url, false, stream_context_create(['http' => $http]));
+        if ($body === false) {
+            throw new MetaException('Could not reach Google Sheets.');
+        }
+        foreach ((array)($http_response_header ?? []) as $h) {
+            if (preg_match('#^HTTP/\S+\s+(\d+)#', $h, $m)) {
+                $status = (int)$m[1];                                   // the last status line is the final answer
+            }
+        }
+    }
+    $body = (string)$body;
+    if (strlen($body) > 8 * 1024 * 1024) {
+        throw new MetaException('The sheet is unexpectedly large (over 8 MB).');
+    }
+    if (preg_match('/^\s*<(!doctype|html)/i', $body)) {
+        throw new MetaException('Google answered with a web page instead of the sheet. In Google Sheets press Share and set General access to "Anyone with the link" (Viewer).');
+    }
+    if ($status !== 200) {
+        throw new MetaException('Google Sheets answered HTTP ' . $status . '.');
+    }
+    return $body;
 }
 
 /**
- * Fetches new leads from Meta, and the ads and spend figures when they are stale (or when everything is asked for).
- * Called when someone signs in and by the Refresh button. Never throws: problems come back in 'errors'.
- * @return array{created: int, existing: int, failed: int, ads: ?array, errors: string[]}
+ * Turns the sheet (as CSV) into leads shaped like the ones the Meta API returns.
+ * The question columns are the ones between "platform" and "lead_status".
+ * @return array{leads: array, forms: array}
+ */
+function meta_sheet_leads(string $csv): array
+{
+    if (strncmp($csv, "\xEF\xBB\xBF", 3) === 0) {
+        $csv = substr($csv, 3);
+    }
+    $fh = fopen('php://temp', 'r+b');
+    fwrite($fh, $csv);
+    rewind($fh);
+    $head = fgetcsv($fh, 0, ',', '"', '');
+    if (!$head || $head === [null]) {
+        throw new MetaException('The sheet is empty.');
+    }
+    $head = array_map(static fn($h) => trim((string)$h), $head);
+    $norm = array_map('strtolower', $head);
+    $col = [];
+    foreach ($norm as $i => $n) {
+        if ($n !== '' && !isset($col[$n])) {
+            $col[$n] = $i;
+        }
+    }
+    if (!isset($col['id'])) {
+        throw new MetaException('The sheet has no "id" column. Use the sheet Meta writes new leads into (its first columns are id, created_time, ad_id, ...).');
+    }
+    $std = ['id', 'created_time', 'ad_id', 'ad_name', 'adset_id', 'adset_name', 'campaign_id', 'campaign_name', 'form_id', 'form_name', 'is_organic', 'platform', 'lead_status', 'priority'];
+    $stopAt = $col['lead_status'] ?? PHP_INT_MAX;
+    $questions = [];
+    foreach ($head as $i => $h) {
+        if ($h !== '' && $i < $stopAt && !in_array($norm[$i], $std, true)) {
+            $questions[$i] = $h;
+        }
+    }
+    $clean = static fn(string $v): string => (string)preg_replace('/^[a-z]{1,3}:/i', '', trim($v));      // Meta writes ids as "l:123", "ag:456", ...
+    $get = static function (array $r, string $name) use ($col): string {
+        return isset($col[$name]) ? trim((string)($r[$col[$name]] ?? '')) : '';
+    };
+    $qList = [];
+    foreach ($questions as $h) {
+        $qList[] = ['key' => $h, 'label' => $h, 'type' => 'CUSTOM'];
+    }
+    $leads = [];
+    $forms = [];
+    while (($r = fgetcsv($fh, 0, ',', '"', '')) !== false) {
+        if ($r === [null]) {
+            continue;
+        }
+        $id = $clean($get($r, 'id'));
+        if ($id === '') {
+            continue;
+        }
+        $fd = [];
+        foreach ($questions as $i => $h) {
+            $v = trim((string)($r[$i] ?? ''));
+            if ($v !== '') {
+                $fd[] = ['name' => $h, 'values' => [$v]];
+            }
+        }
+        $formId = $clean($get($r, 'form_id'));
+        $formName = $get($r, 'form_name');
+        if ($formId !== '' && !isset($forms[$formId])) {
+            $forms[$formId] = ['name' => $formName, 'questions' => $qList];
+        }
+        $leads[] = [
+            'id' => $id, 'created_time' => $get($r, 'created_time'), 'ad_id' => $clean($get($r, 'ad_id')), 'ad_name' => $get($r, 'ad_name'),
+            'adset_id' => $clean($get($r, 'adset_id')), 'adset_name' => $get($r, 'adset_name'), 'campaign_id' => $clean($get($r, 'campaign_id')),
+            'campaign_name' => $get($r, 'campaign_name'), 'form_id' => $formId, 'form_name' => $formName,
+            'is_organic' => strtolower($get($r, 'is_organic')) === 'true', 'platform' => $get($r, 'platform'), 'field_data' => $fd,
+        ];
+    }
+    fclose($fh);
+    return ['leads' => $leads, 'forms' => $forms];
+}
+
+/**
+ * Reads the backup sheet and saves the leads that are not here yet. Same mapping and the same "already have it" check as the API path.
+ * @param bool $all  false: only leads from the last 30 days (the normal case); true: every row in the sheet
+ * @return array{created: int, existing: int, failed: int, rows: int}
+ */
+function meta_sync_from_sheet(bool $all = false, bool $notify = true): array
+{
+    $parsed = meta_sheet_leads(meta_sheet_fetch());
+    $pdo = db();
+    $out = ['created' => 0, 'existing' => 0, 'failed' => 0, 'rows' => count($parsed['leads'])];
+    foreach ($parsed['forms'] as $formId => $form) {                    // learn the forms, so the field-mapping screen works while the API is down
+        if (!meta_form_row((string)$formId)) {
+            db_upsert($pdo, 'meta_forms', ['form_id' => (string)$formId], [
+                'page_id' => trim(meta_setting('page_id')) ?: null, 'name' => $form['name'], 'status' => '',
+                'questions' => json_encode($form['questions'], JSON_UNESCAPED_UNICODE), 'updated_at' => now(),
+            ]);
+        }
+    }
+    $recent = time() - 30 * 86400;
+    foreach ($parsed['leads'] as $lead) {
+        $ts = (int)strtotime((string)$lead['created_time']);
+        if (!$all && $ts > 0 && $ts < $recent) {
+            continue;
+        }
+        try {
+            $res = meta_process_lead($lead, $notify && $ts >= time() - 3 * 86400);    // alert emails only for fresh leads
+            $res['created'] ? $out['created']++ : $out['existing']++;
+        } catch (Throwable $ex) {
+            $out['failed']++;
+            meta_log('error', 'Sheet lead ' . ($lead['id'] ?? '?') . ': ' . $ex->getMessage());
+        }
+    }
+    meta_set('last_sync_sheet', now());
+    return $out;
+}
+
+// ------------------------------------------------------------------------------ refresh on sign-in and on demand
+/** When leads were last fetched, from Meta or from the backup sheet (whichever is newer). */
+function meta_last_refresh(): ?string
+{
+    $best = null;
+    $bestTs = 0;
+    foreach (['last_sync_leads', 'last_sync_sheet'] as $k) {
+        $v = meta_setting($k);
+        $ts = $v !== '' ? (int)strtotime($v) : 0;
+        if ($ts > $bestTs) {
+            $bestTs = $ts;
+            $best = $v;
+        }
+    }
+    return $best;
+}
+
+/** True when there is something to fetch from: Meta (token and Page ID) or the backup sheet. */
+function meta_refresh_enabled(): bool
+{
+    return meta_schema_ready() && ((meta_token() !== '' && trim(meta_setting('page_id')) !== '') || meta_sheet_configured());
+}
+
+/**
+ * Fetches new leads from Meta (or, when Meta fails or is not connected, from the backup sheet), and the ads and spend
+ * figures when they are stale (or when everything is asked for). Called when someone signs in and by the Refresh button.
+ * Never throws. 'errors' means leads could not be fetched at all; 'warnings' are things that did not stop the leads.
+ * @return array{created: int, existing: int, failed: int, ads: ?array, errors: string[], warnings: string[], source: string}
  */
 function meta_refresh(bool $everything): array
 {
-    $out = ['created' => 0, 'existing' => 0, 'failed' => 0, 'ads' => null, 'errors' => []];
-    $firstTime = meta_setting('last_sync_leads') === '';
-    try {
-        meta_retry_failed();
-        $forms = (int)db()->query('SELECT COUNT(*) FROM meta_forms')->fetchColumn();
-        $lastForms = (int)strtotime(meta_setting('last_sync_forms') ?: '1970-01-01');
-        if ($forms === 0 || time() - $lastForms > 3600) {
-            meta_sync_forms();                                   // forms change rarely: at most once an hour
+    $out = ['created' => 0, 'existing' => 0, 'failed' => 0, 'ads' => null, 'errors' => [], 'warnings' => [], 'source' => 'meta'];
+    $apiReady = meta_token() !== '' && trim(meta_setting('page_id')) !== '';
+    $apiOk = false;
+    $apiError = '';
+    if ($apiReady) {
+        $firstTime = meta_setting('last_sync_leads') === '';
+        try {
+            meta_retry_failed();
+            $forms = (int)db()->query('SELECT COUNT(*) FROM meta_forms')->fetchColumn();
+            $lastForms = (int)strtotime(meta_setting('last_sync_forms') ?: '1970-01-01');
+            if ($forms === 0 || time() - $lastForms > 3600) {
+                meta_sync_forms();                                   // forms change rarely: at most once an hour
+            }
+            $last = (int)strtotime(meta_setting('last_sync_leads') ?: '1970-01-01');
+            $since = max(time() - 3 * 86400, $last - 900);           // since the last good run (with 15 minutes of overlap), at most 3 days back
+            $r = meta_backfill_leads($since, !$firstTime, 40);       // no alert emails for the very first run
+            $out['created'] = $r['created'];
+            $out['existing'] = $r['existing'];
+            $out['failed'] = $r['failed'];
+            $apiOk = true;
+        } catch (Throwable $ex) {
+            $apiError = $ex->getMessage();
+            meta_log('error', 'Refresh (leads) failed: ' . $apiError);
         }
-        $last = (int)strtotime(meta_setting('last_sync_leads') ?: '1970-01-01');
-        $since = max(time() - 3 * 86400, $last - 900);           // since the last good run (with 15 minutes of overlap), at most 3 days back
-        $r = meta_backfill_leads($since, !$firstTime, 40);       // no alert emails for the very first run
-        $out['created'] = $r['created'];
-        $out['existing'] = $r['existing'];
-        $out['failed'] = $r['failed'];
-    } catch (Throwable $ex) {
-        $out['errors'][] = $ex->getMessage();
-        meta_log('error', 'Refresh (leads) failed: ' . $ex->getMessage());
     }
-    if (meta_ad_account() !== '') {
+    $sheetOk = false;
+    if (!$apiOk && meta_sheet_configured()) {
+        try {
+            $r = meta_sync_from_sheet(false, meta_setting('last_sync_sheet') !== '');   // last 30 days; no alert emails on the very first read
+            $out['created'] += $r['created'];
+            $out['existing'] += $r['existing'];
+            $out['failed'] += $r['failed'];
+            $out['source'] = 'sheet';
+            $sheetOk = true;
+            if ($apiError !== '') {
+                $out['warnings'][] = 'Meta did not answer (' . $apiError . '), so the leads were read from the backup Google Sheet.';
+            }
+        } catch (Throwable $ex) {
+            meta_log('error', 'Refresh (backup sheet) failed: ' . $ex->getMessage());
+            $out['errors'][] = 'Backup sheet: ' . $ex->getMessage();
+        }
+    }
+    if (!$apiOk && !$sheetOk && $apiError !== '') {
+        array_unshift($out['errors'], $out['errors'] ? 'Meta: ' . $apiError : $apiError);     // both failed: say what each one said
+    }
+    if ($apiReady && meta_ad_account() !== '') {
         $stale = time() - (int)strtotime(meta_setting('last_sync_ads') ?: '1970-01-01') > 1800;
         if ($everything || $stale) {
             try {
                 $out['ads'] = meta_sync_ads();
                 meta_sync_insights(30);
             } catch (Throwable $ex) {
-                $out['errors'][] = $ex->getMessage();
+                $out['warnings'][] = 'Ad figures could not be refreshed: ' . $ex->getMessage();
                 meta_log('error', 'Refresh (ads) failed: ' . $ex->getMessage());
             }
         }
@@ -926,9 +1194,9 @@ function meta_refresh_widget(bool $reloadWhenDone = false): void
     start_session();
     $auto = !empty($_SESSION['meta_refresh_pending']);
     unset($_SESSION['meta_refresh_pending']);
-    $last = meta_setting('last_sync_leads') ?: null;
+    $last = meta_last_refresh();
     echo '<span id="meta-refresh-box" class="meta-refresh" data-csrf="' . e(csrf_token()) . '" data-auto="' . ($auto ? '1' : '0') . '" data-reload="' . ($reloadWhenDone ? '1' : '0') . '">'
         . '<span class="small" id="meta-last" title="' . e($last ? format_date($last, true) : 'Not refreshed yet') . '">Meta leads refreshed <b id="meta-last-text">' . e(meta_ago($last)) . '</b></span> '
         . '<button type="button" class="btn" id="meta-refresh">Refresh</button></span>'
-        . '<script src="/admin/assets/meta-refresh.js?v=1" defer></script>';
+        . '<script src="/admin/assets/meta-refresh.js?v=2" defer></script>';
 }

@@ -1,20 +1,11 @@
 <?php
-// Google Ads landing page: no main menu, hidden from search engines, Google Ads tag kept from the old page.
+// Google Ads landing page: no main menu, hidden from search engines. The Google Ads tag comes from layout.php.
 $page['title'] = 'Best IB & CBSE School in Kompally, Hyderabad | Meridian';
 $page['description'] = 'Meridian School Kompally: IB & CBSE, a 6-acre campus, activity-based learning, and admissions for ' . $s['admissions_year'] . '. Book a campus visit.';
 $page['robots'] = 'noindex, nofollow';
 $page['canonical'] = null;
 $page['bare'] = true;
 $page['hide_enquire_tab'] = true;
-$page['head'] = <<<'HTML'
-  <script async src="https://www.googletagmanager.com/gtm.js?id=AW-17771329305"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-  </script>
-
-HTML;
 ?>
     <section class="relative bg-slate-900 overflow-hidden pt-28 pb-14 md:pt-36 md:pb-20">
       <?= pic($c['hero_image'], '', '100vw', 'absolute inset-0 w-full h-full object-cover opacity-40', false) ?>

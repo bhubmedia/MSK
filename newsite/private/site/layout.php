@@ -50,7 +50,35 @@ $logo = u('assets/media/medlogo.0o20vo08rd6ea.png?v=1.0005');
   <link rel="stylesheet" href="<?= u('assets/home67.css?v=8') ?>">
   <script src="<?= u('assets/msk.js?v=2') ?>" defer></script>
   <script src="<?= u('assets/utm.js?v=1.0005') ?>" defer></script>
-  <script src="<?= u('assets/forms.js?v=1.0005') ?>" defer></script>
+  <script src="<?= u('assets/forms.js?v=1.0007') ?>" defer></script>
+<?php if (empty($page['ads_off'])): // Google Ads tag on every page, as on the live site ?>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=AW-17771329305"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'AW-17771329305');
+  </script>
+<?php endif; ?>
+<?php if (!empty($page['meta_pixel'])): // on in the /newsite review copy too, as the client asked ?>
+  <!-- Meta Pixel Code -->
+  <script>
+  !function(f,b,e,v,n,t,s)
+  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+  n.queue=[];t=b.createElement(e);t.async=!0;
+  t.src=v;s=b.getElementsByTagName(e)[0];
+  s.parentNode.insertBefore(t,s)}(window, document,'script',
+  'https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', '1107505272302435');
+  fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" alt="" style="display:none"
+  src="https://www.facebook.com/tr?id=1107505272302435&ev=PageView&noscript=1"
+  /></noscript>
+  <!-- End Meta Pixel Code -->
+<?php endif; ?>
 <?= $page['head'] ?>
 </head>
 <body class="antialiased overflow-x-hidden relative">

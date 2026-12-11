@@ -29,8 +29,8 @@ return [
     'meta_verify_token' => '',                 // any long random text; type the same text into Meta's webhook setup
     'meta_api_version'  => 'v23.0',            // Meta retires old versions about yearly: update this when told to
     // 'site_url' => 'https://meridiankompally.com',   // used in links inside alert emails
-// While the new site is reviewed in a subfolder (meridiankompally.com/newsite/):
-// 'site_path'   => '/newsite/',   // the folder the site lives in; remove it (or set '/') when it replaces the main site
-// 'review_mode' => true,          // hides every page from Google and switches off the Google Ads tags; remove at launch
-// After changing either one, sign in as admin and press Website > Rebuild all pages.
+// The site finds its own folder: in a subfolder such as /newsite/ it runs as a review copy (hidden from Google,
+// Google Ads tags off); at the top of the domain it runs normally. No setting needed. To override:
+// 'site_path'   => '/newsite/',
+// 'review_mode' => true,
 ];

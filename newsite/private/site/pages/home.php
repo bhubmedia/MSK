@@ -3,6 +3,7 @@
 $page['title'] = $c['seo_title'];
 $page['description'] = $c['seo_description'];
 $page['nav'] = 'home';
+$page['meta_pixel'] = true;   // Meta Pixel on the home page only (layout.php), as the client asked
 $page['head'] = '  <script type="application/ld+json">' . json_encode([
     '@context' => 'https://schema.org',
     '@type' => 'School',

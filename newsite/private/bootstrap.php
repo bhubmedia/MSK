@@ -319,11 +319,29 @@ function home_for(array $user): string
     return $user['role'] === 'editor' ? '/admin/website.php' : '/admin/enquiries.php';
 }
 
-/** Where the website lives on its domain: '/' normally, '/newsite/' while it is tested in a subfolder (site_path in config.php). */
+/** Where the website lives on its domain: '/' normally, '/newsite/' while it is tested in a subfolder. Found automatically; site_path in config.php overrides. */
 function site_path(): string
 {
-    $p = trim((string)config('site_path', '/'), '/');
-    return $p === '' ? '/' : '/' . $p . '/';
+    static $p = null;
+    if ($p !== null) {
+        return $p;
+    }
+    $path = config('site_path');                       // a setting wins; otherwise the web request tells us
+    if ($path === null && PHP_SAPI !== 'cli') {
+        // The running script's place inside the site (e.g. /admin/index.php), cut off the end of its web address
+        // (/newsite/admin/index.php), leaves the folder the site is served from (/newsite/). Needs no setting.
+        $root = realpath(dirname(PRIVATE_DIR));
+        $file = realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? ''));
+        $name = (string)($_SERVER['SCRIPT_NAME'] ?? '');
+        if ($root && $file && str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+            $rel = str_replace('\\', '/', substr($file, strlen($root)));
+            if (str_ends_with($name, $rel)) {
+                $path = substr($name, 0, -strlen($rel));
+            }
+        }
+    }
+    $path = trim((string)($path ?? '/'), '/');
+    return $p = $path === '' ? '/' : '/' . $path . '/';
 }
 
 /** A root path such as /admin/x.php, moved under site_path(). Full URLs and relative paths are left alone. */

@@ -38,8 +38,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && meta_schema_ready()) {
             meta_sync_forms();
             $r = meta_backfill_leads($since, false, 120);
             flash("Imported {$r['created']} leads ({$r['existing']} were already here" . ($r['failed'] ? ", {$r['failed']} failed: see the log below" : '') . ').');
-        } elseif ($do === 'retry') {
-            flash('Re-tried the waiting leads: ' . meta_retry_failed() . ' saved.');
+        } elseif ($do === 'save_sheet') {
+            $link = trim((string)($_POST['sheet_link'] ?? ''));
+            if ($link === '') {
+                meta_set('sheet_id', '');
+                meta_set('sheet_gid', '0');
+                flash('The backup sheet was removed.');
+            } else {
+                [$sid, $gid] = meta_sheet_parse_link($link);
+                if ($sid === '') {
+                    throw new MetaException('That does not look like a Google Sheets link. Copy the address from the browser while the sheet is open.');
+                }
+                meta_set('sheet_id', $sid);
+                meta_set('sheet_gid', $gid);
+                $n = count(meta_sheet_leads(meta_sheet_fetch())['leads']);          // proves the sheet can be read before we rely on it
+                flash('Backup sheet saved. It can be read: ' . $n . ' leads found.');
+            }
+        } elseif ($do === 'sheet_sync') {
+            $r = meta_sync_from_sheet(($_POST['range'] ?? '') === 'all', false);
+            flash("Read {$r['rows']} rows from the sheet: {$r['created']} new leads saved, {$r['existing']} were already here" . ($r['failed'] ? ", {$r['failed']} failed: see the log below" : '') . '.');
+        } elseif ($do === 'retry') {            flash('Re-tried the waiting leads: ' . meta_retry_failed() . ' saved.');
         }
     } catch (Throwable $ex) {
         meta_log('error', ucfirst($do) . ' failed: ' . $ex->getMessage());
@@ -61,6 +79,7 @@ $steps = [
     'page'    => 'Facebook Page',
     'account' => 'Ad account',
     'subscription' => 'Page lead alerts',
+    'sheet'   => 'Backup Google Sheet',
     'webhook' => 'Webhook secrets',
 ];
 ?>
@@ -114,10 +133,28 @@ $steps = [
       <button class="btn" type="submit">Import leads from Meta</button></form>
     <?php if ($waiting > 0): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="retry"><button class="btn btn-danger" type="submit"><?= $waiting ?> lead(s) waiting: try again</button></form><?php endif; ?>
   </div>
-  <p class="small" style="margin:12px 0 0">Last refreshed: forms <?= e(meta_ago(meta_setting('last_sync_forms') ?: null)) ?>, ads <?= e(meta_ago(meta_setting('last_sync_ads') ?: null)) ?>, spend <?= e(meta_ago(meta_setting('last_sync_insights') ?: null)) ?>, lead catch-up <?= e(meta_ago(meta_setting('last_sync_leads') ?: null)) ?>.
+  <p class="small" style="margin:12px 0 0">Last refreshed: forms <?= e(meta_ago(meta_setting('last_sync_forms') ?: null)) ?>, ads <?= e(meta_ago(meta_setting('last_sync_ads') ?: null)) ?>, spend <?= e(meta_ago(meta_setting('last_sync_insights') ?: null)) ?>, lead catch-up <?= e(meta_ago(meta_setting('last_sync_leads') ?: null)) ?>, backup sheet <?= e(meta_ago(meta_setting('last_sync_sheet') ?: null)) ?>.
   "Import leads" brings in leads that exist on Meta but not here (without sending email alerts). Importing twice never creates duplicates.</p>
 </div>
 
+<div class="card" style="margin-bottom:18px">
+  <h3 style="margin:0 0 6px">Backup: read leads from your Google Sheet</h3>
+  <p class="small" style="margin:0 0 12px">Meta also writes every lead into a Google Sheet. If Meta cannot be reached (an expired token, a blocked permission, an outage), the Refresh button and the sign-in refresh read the new leads from that sheet instead. They are saved exactly like leads from Meta, and nothing is ever added twice.
+    The sheet must be shared as <strong>Anyone with the link: Viewer</strong>, because the website reads it without signing in. Keep the link private.</p>
+  <form method="post" class="f"><?= csrf_field() ?><input type="hidden" name="do" value="save_sheet">
+    <div class="row"><label class="l" for="sheet_link">Google Sheet link</label>
+      <input id="sheet_link" name="sheet_link" value="<?= meta_sheet_configured() ? e('https://docs.google.com/spreadsheets/d/' . meta_setting('sheet_id') . '/edit?gid=' . meta_setting('sheet_gid', '0')) : '' ?>" placeholder="https://docs.google.com/spreadsheets/d/.../edit?gid=0"></div>
+    <button class="btn btn-red" type="submit">Save and test</button>
+    <span class="small">Leave it empty and save to turn the backup off.</span>
+  </form>
+  <?php if (meta_sheet_configured()): ?>
+  <div class="btns" style="margin-top:12px">
+    <form method="post" style="display:flex;gap:6px"><?= csrf_field() ?><input type="hidden" name="do" value="sheet_sync">
+      <select name="range"><option value="recent" selected>Last 30 days</option><option value="all">Every row in the sheet</option></select>
+      <button class="btn" type="submit">Read leads from the sheet now</button></form>
+  </div>
+  <?php endif; ?>
+</div>
 <div class="card" style="margin-bottom:18px">
   <h3 style="margin:0 0 12px">Set up on Meta and on the server</h3>
   <ol style="line-height:1.9;margin:0;padding-left:20px">

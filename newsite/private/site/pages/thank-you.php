@@ -4,13 +4,19 @@ $page['description'] = 'Thank you for your submission. Our team will reach out s
 $page['robots'] = 'noindex, nofollow';
 $page['canonical'] = null;
 $page['hide_enquire_tab'] = true;
-// Google Ads tag, kept exactly as on the old thank-you page (counts enquiries from ads).
+// Counts one Google Ads lead, as on the live site (v2). The Ads tag itself is in layout.php on every page.
 $page['head'] = <<<'HTML'
-  <script async src="https://www.googletagmanager.com/gtm.js?id=AW-17771329305"></script>
   <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
+    // Counts one Google Ads lead when someone has just sent an enquiry form (every form lands on this page).
+    // Reloading this page, opening it directly, or sending a careers application does not count.
+    (function () {
+      var LABEL = '';   // paste the Google Ads conversion label here, e.g. 'AbC1dEfGhIjK' (the part after AW-17771329305/)
+      var fromForm = false;
+      try { fromForm = sessionStorage.getItem('msk_lead') === '1'; sessionStorage.removeItem('msk_lead'); } catch (e) {}
+      if (!fromForm || typeof gtag !== 'function') return;
+      gtag('event', 'generate_lead');
+      if (LABEL) { gtag('event', 'conversion', { send_to: 'AW-17771329305/' + LABEL }); }
+    })();
   </script>
 
 HTML;

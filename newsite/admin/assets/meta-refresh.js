@@ -32,7 +32,7 @@
     var body = new FormData();
     body.append("csrf", csrf);
     body.append("what", what);
-    return fetch("/admin/meta-refresh.php", { method: "POST", body: body, credentials: "same-origin" })
+    return fetch("meta-refresh.php", {   // relative: every admin page is in the admin folder, wherever the site lives (/ or /newsite/) method: "POST", body: body, credentials: "same-origin" })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.ago) { label.textContent = res.ago; }
@@ -40,8 +40,8 @@
         if (res.skipped && !manual) return;
         if (!res.ok) { note(res.message || "Could not refresh from Meta.", false, false); return; }
         if (reloadWhenDone && (res.created > 0 || manual)) { window.location.reload(); return; }
-        if (res.created > 0) { note(res.message, true, true); }
-        else if (manual) { note(res.message || "No new leads.", true, false); }
+        if (res.created > 0) { note(res.message + (manual && res.warning ? " " + res.warning : ""), true, true); }
+        else if (manual) { note((res.message || "No new leads.") + (res.warning ? " " + res.warning : ""), true, false); }
       })
       .catch(function () { if (manual) { note("Could not reach the server. Try again.", false, false); } })
       .then(function () { button.disabled = false; button.textContent = "Refresh"; });

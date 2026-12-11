@@ -94,11 +94,9 @@ function site_render(string $path, ?array $content = null): string
     ob_start();
     require __DIR__ . '/pages/' . site_pages()[$path] . '.php';
     $body = ob_get_clean();
-    if (config('review_mode', false)) {                 // a preview copy (such as /newsite/) must never show up in Google
+    if (config('review_mode', site_path() !== '/')) {   // a copy in a subfolder (such as /newsite/) is a review copy: never in Google
         $page['robots'] = 'noindex, nofollow';
-        if (str_contains($page['head'], 'googletagmanager')) {   // test enquiries must not count as Google Ads conversions
-            $page['head'] = '';
-        }
+        $page['ads_off'] = true;                       // test enquiries must not count as Google Ads conversions
     }
     ob_start();
     require __DIR__ . '/layout.php';
