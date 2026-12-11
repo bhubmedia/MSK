@@ -28,7 +28,6 @@ HTML;
         </div>
         <h1 class="text-4xl md:text-6xl font-extrabold text-slate-900 tracking-tight mb-4"><?= e($c['title']) ?></h1>
         <?= paras($c['message'], 'lead mb-2') ?>
-        <?php if ($c['response'] !== ''): ?><p class="text-sm font-bold uppercase tracking-widest text-[#c42329]"><?= e($c['response']) ?></p><?php endif; ?>
 
         <ol class="grid sm:grid-cols-3 gap-4 text-left mb-12 mt-12">
         <?php foreach ($c['steps'] as $i => $st): ?>
