@@ -40,8 +40,8 @@
         if (res.skipped && !manual) return;
         if (!res.ok) { note(res.message || "Could not refresh from Meta.", false, false); return; }
         if (reloadWhenDone && (res.created > 0 || manual)) { window.location.reload(); return; }
-        if (res.created > 0) { note(res.message, true, true); }
-        else if (manual) { note(res.message || "No new leads.", true, false); }
+        if (res.created > 0) { note(res.message + (manual && res.warning ? " " + res.warning : ""), true, true); }
+        else if (manual) { note((res.message || "No new leads.") + (res.warning ? " " + res.warning : ""), true, false); }
       })
       .catch(function () { if (manual) { note("Could not reach the server. Try again.", false, false); } })
       .then(function () { button.disabled = false; button.textContent = "Refresh"; });

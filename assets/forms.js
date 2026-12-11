@@ -60,6 +60,8 @@
           if (result && result.ok) {
             redirecting = true;
             form.reset();
+            // lets the thank-you page count one lead (job applications are not leads)
+            try { if (form.getAttribute("data-lead-form") !== "careers") { sessionStorage.setItem("msk_lead", "1"); } } catch (e) {}
             window.location.href = result.redirect || "/thank-you/";
           } else {
             show((result && result.message) || "Sorry, something went wrong. Please call +91 911 444 2345.", false);
