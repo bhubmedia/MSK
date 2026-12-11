@@ -47,8 +47,8 @@ $logo = u('assets/media/medlogo.0o20vo08rd6ea.png?v=1.0005');
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= u('assets/home67.css?v=8') ?>">
-  <script src="<?= u('assets/msk.js?v=2') ?>" defer></script>
+  <link rel="stylesheet" href="<?= u('assets/home67.css?v=9') ?>">
+  <script src="<?= u('assets/msk.js?v=3') ?>" defer></script>
   <script src="<?= u('assets/utm.js?v=1.0005') ?>" defer></script>
   <script src="<?= u('assets/forms.js?v=1.0007') ?>" defer></script>
 <?php if (empty($page['ads_off'])): // Google Ads tag on every page, as on the live site ?>
@@ -101,7 +101,7 @@ $logo = u('assets/media/medlogo.0o20vo08rd6ea.png?v=1.0005');
         <div class="relative group flex items-center h-full whitespace-nowrap">
           <a href="<?= u($href) ?>" class="nav-top flex items-center gap-1 hover:text-[#c42329] transition-colors group-focus-within:text-[#c42329]"<?= $top($key) ?>><span><?= e($label) ?></span><?= $chevron ?></a>
           <span class="nav-line absolute bottom-6 left-0 w-0 h-0.5 bg-[#c42329] transition-all group-hover:w-full"></span>
-          <div class="absolute top-[80px] lg:top-[96px] left-0 w-56 bg-white border border-gray-100 shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-300 -translate-y-2 group-hover:translate-y-0 z-50">
+          <div class="absolute top-[80px] lg:top-[96px] left-0 w-56 bg-white border border-gray-100 shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible group-[.nav-open]:opacity-100 group-[.nav-open]:visible group-[.nav-open]:translate-y-0 transition-all duration-300 -translate-y-2 group-hover:translate-y-0 z-50">
             <ul class="py-2 text-xs text-gray-700 normal-case tracking-normal font-normal">
             <?php foreach ($children as $i => [$cl, $ch]): ?>
               <li><a href="<?= u($ch) ?>" class="block px-6 py-3 hover:text-[#c42329] transition-colors<?= $i < count($children) - 1 ? ' border-b border-gray-50' : '' ?>"><?= e($cl) ?></a></li>

@@ -9,6 +9,19 @@
     });
   }
 
+  // Header dropdowns on touch screens: the first tap on About Us / Academics opens the list, a second tap follows the link.
+  // With a mouse the list is already open from hovering, so a click follows the link as usual.
+  var drops = document.querySelectorAll('header .group > a.nav-top');
+  drops.forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var g = a.parentNode;
+      if (getComputedStyle(g.querySelector('div')).visibility === 'hidden') { e.preventDefault(); g.classList.add('nav-open'); }
+    });
+  });
+  document.addEventListener('click', function (e) {
+    drops.forEach(function (a) { if (!a.parentNode.contains(e.target)) a.parentNode.classList.remove('nav-open'); });
+  });
+
   var menu = document.getElementById('mobile-menu'), openBtn = document.getElementById('mobileMenuBtn'), closeBtn = document.getElementById('closeMenuBtn');
   if (menu && openBtn && closeBtn) {
     var setMenu = function (open) {
