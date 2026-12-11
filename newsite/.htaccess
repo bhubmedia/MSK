@@ -1,0 +1,72 @@
+# Meridian School Kompally - Apache config for GoDaddy cPanel (Linux) hosting
+# Upload to the web root (public_html) together with the rest of the site.
+
+DirectoryIndex index.html
+Options -Indexes
+ErrorDocument 404 /newsite/404.html
+
+# --- Force HTTPS and the non-www domain (needs an SSL certificate installed first) ---
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+RewriteCond %{HTTP_HOST} ^www\.meridiankompally\.com$ [NC]
+RewriteRule ^ https://meridiankompally.com%{REQUEST_URI} [L,R=301]
+
+# Typed or old links ending in index.html go to the clean address (/about/index.html -> /about/), so each page has one address.
+# THE_REQUEST is the address the visitor asked for, so Apache's own internal index.html lookup does not loop.
+RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.html[\s?] [NC]
+RewriteRule ^(.*/)?index\.html$ /%1 [R=301,L]
+</IfModule>
+# Note: "/about" -> "/about/" is added automatically by Apache (each page is a folder with index.html).
+
+# --- File types ---
+<IfModule mod_mime.c>
+AddType font/woff2 .woff2
+AddType image/svg+xml .svg
+AddType video/mp4 .mp4
+AddType image/webp .webp
+AddDefaultCharset UTF-8
+</IfModule>
+
+# --- Compression ---
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript image/svg+xml application/xml text/plain
+</IfModule>
+
+# --- Browser caching ---
+<IfModule mod_expires.c>
+ExpiresActive On
+ExpiresDefault "access plus 1 hour"
+ExpiresByType text/html "access plus 10 minutes"
+ExpiresByType text/css "access plus 1 week"
+ExpiresByType application/javascript "access plus 1 week"
+ExpiresByType text/javascript "access plus 1 week"
+ExpiresByType image/png "access plus 1 month"
+ExpiresByType image/jpeg "access plus 1 month"
+ExpiresByType image/webp "access plus 1 month"
+ExpiresByType image/svg+xml "access plus 1 month"
+ExpiresByType image/x-icon "access plus 1 month"
+ExpiresByType font/woff2 "access plus 1 year"
+ExpiresByType video/mp4 "access plus 1 month"
+</IfModule>
+
+# --- Never serve hidden / working files ---
+RedirectMatch 404 ^/newsite/node_modules(/|$)
+<FilesMatch "^(\.DS_Store|\.git.*|README\.txt|package(-lock)?\.json|home\d*\.src\.css)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# --- Review copy: keep every file out of search engines ---
+<IfModule mod_headers.c>
+Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

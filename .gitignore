@@ -5,3 +5,9 @@ private/data.sqlite
 private/uploads/
 private/rate/
 private/leads-fallback.csv
+# the new site under review at /newsite: same rules
+newsite/private/config.php
+newsite/private/data.sqlite
+newsite/private/uploads/
+newsite/private/rate/
+newsite/private/leads-fallback.csv

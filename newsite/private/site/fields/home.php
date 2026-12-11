@@ -1,0 +1,91 @@
+<?php
+return ['label' => 'Home page', 'fields' => array_merge([
+    ['key' => 'hero_title', 'group' => 'Top banner (video)', 'label' => 'Heading, first line', 'type' => 'text', 'max' => 80, 'required' => true, 'default' => 'Meridian School Kompally.'],
+    ['key' => 'hero_highlight', 'group' => 'Top banner (video)', 'label' => 'Heading, red line', 'type' => 'text', 'max' => 80, 'required' => true, 'default' => 'Best IB & CBSE School in Kompally.'],
+    ['key' => 'hero_intro', 'group' => 'Top banner (video)', 'label' => 'Introduction', 'type' => 'textarea', 'max' => 300,
+     'default' => 'A place where learning becomes experience, curiosity becomes confidence, and every child discovers their true potential.'],
+
+    ['key' => 'stats', 'group' => 'Highlights strip', 'label' => 'Highlights', 'type' => 'list', 'item' => 'Highlight', 'add' => false,
+     'hint' => 'Shown as: big text, red text, and a small label underneath. Example: 6 / -Acre / Campus.',
+     'fields' => [
+         ['key' => 'big', 'label' => 'Big text', 'type' => 'text', 'max' => 12, 'required' => true],
+         ['key' => 'accent', 'label' => 'Red text after it', 'type' => 'text', 'max' => 12],
+         ['key' => 'label', 'label' => 'Label', 'type' => 'text', 'max' => 30, 'required' => true],
+     ],
+     'default' => [
+         ['big' => '6', 'accent' => '-Acre', 'label' => 'Campus', 'show' => true],
+         ['big' => 'IB', 'accent' => ' + CBSE', 'label' => 'Dual Curriculum', 'show' => true],
+         ['big' => 'Mini', 'accent' => ' Olympic', 'label' => 'Swimming Pool', 'show' => true],
+         ['big' => '10', 'accent' => '+', 'label' => 'Sports on Campus', 'show' => true],
+     ]],
+
+    ['key' => 'welcome_title', 'group' => 'Welcome', 'label' => 'Heading', 'type' => 'text', 'max' => 120, 'required' => true, 'default' => 'A 6-Acre Campus Designed for Inquiry & Discovery'],
+    ['key' => 'welcome_body', 'group' => 'Welcome', 'label' => 'Text', 'type' => 'textarea', 'max' => 2000, 'required' => true, 'hint' => 'Leave a blank line between paragraphs.',
+     'default' => "Meridian School Kompally brings together national and international learning pathways through IB and CBSE programmes, supported by a 6-acre campus built for exploration, activity-based learning, and holistic growth.\n\nOur campus is built to support an environment where students learn by exploring, questioning, experimenting, and creating. Every space is carefully planned to support activity-based learning and experiential education.\n\nChildren don't just listen — they experience their learning."],
+    ['key' => 'badge_big', 'group' => 'Welcome', 'label' => 'Red badge, big text', 'type' => 'text', 'max' => 20, 'default' => '6 Acres'],
+    ['key' => 'badge_small', 'group' => 'Welcome', 'label' => 'Red badge, small text', 'type' => 'text', 'max' => 40, 'default' => 'Of Inquiry & Discovery'],
+
+    ...photo_fields('welcome', 'Welcome', 'campus-welcome', 'Illustration of the Meridian School Kompally campus buildings and grounds'),
+
+    ['key' => 'why_title', 'group' => 'Why parents choose', 'label' => 'Heading', 'type' => 'text', 'max' => 120, 'required' => true, 'default' => 'Why Parents Choose Meridian Kompally'],
+    ['key' => 'why_intro', 'group' => 'Why parents choose', 'label' => 'Introduction', 'type' => 'textarea', 'max' => 400,
+     'default' => 'Meridian School Kompally stands apart because we combine academic excellence with real-world learning, strong values, and a future-ready environment.'],
+    ['key' => 'pillars', 'group' => 'Why parents choose', 'label' => 'Reasons (numbered list)', 'type' => 'lines', 'max' => 1500, 'required' => true,
+     'default' => "IB + CBSE dual curriculum\n6-acre modern campus\nSmart classrooms & digital safety\nSTEAM, robotics & innovation\nArt, music & creativity programmes\nStrong sports infrastructure\nLife skills & leadership programmes\nSafe transport & on-campus infirmary\nA culture built on warmth, discipline & trust"],
+    ['key' => 'why_closing', 'group' => 'Why parents choose', 'label' => 'Closing line (dark box)', 'type' => 'text', 'max' => 200,
+     'default' => 'This is why Meridian is consistently recognised as one of the best IB and CBSE schools in Kompally, Hyderabad for whole-child development.',
+     'hint' => 'The first "Meridian" is shown in orange.'],
+
+    ['key' => 'campus_title', 'group' => 'Campus', 'label' => 'Heading', 'type' => 'text', 'max' => 120, 'required' => true, 'default' => 'Meridian Kompally Includes'],
+    ['key' => 'campus_intro', 'group' => 'Campus', 'label' => 'Introduction', 'type' => 'textarea', 'max' => 400,
+     'default' => 'Every space is carefully planned to support activity-based learning and experiential education.'],
+    ['key' => 'campus_cards', 'group' => 'Campus', 'label' => 'Cards', 'type' => 'list', 'item' => 'Card', 'add' => false,
+     'fields' => [
+         ['key' => 'title', 'label' => 'Heading', 'type' => 'text', 'max' => 60, 'required' => true],
+         ['key' => 'icon', 'label' => 'Icon (an emoji)', 'type' => 'text', 'max' => 8],
+         ['key' => 'items', 'label' => 'List', 'type' => 'lines', 'max' => 1000, 'required' => true],
+     ],
+     'default' => [
+         ['title' => 'Learning Spaces', 'icon' => '🏫', 'show' => true, 'items' => "Smart AC classrooms\nSTEAM & Innovation Labs\nRobotics & Coding Studio (CognoSpace)\nA Modern Library\nOpen learning spaces"],
+         ['title' => 'Sports & Fitness', 'icon' => '🏆', 'show' => true, 'items' => "Mini Olympic-sized swimming pool\nCricket nets with professional coaching\nFull soccer ground\nBasketball & pickleball\nSkating rink, archery lane and bouldering"],
+         ['title' => 'Creativity & Care', 'icon' => '🎨', 'show' => true, 'items' => "Art and music studios\nDigital safety infrastructure\nSafe transport\nOn-campus infirmary\nLife skills & leadership programmes"],
+     ]],
+
+    ['key' => 'prog_title', 'group' => 'Programmes (dark section)', 'label' => 'Heading', 'type' => 'text', 'max' => 120, 'required' => true, 'default' => 'A Dual Pathway to Excellence'],
+    ['key' => 'prog_intro', 'group' => 'Programmes (dark section)', 'label' => 'Introduction', 'type' => 'textarea', 'max' => 300,
+     'default' => 'Families can choose the academic path that best suits their child.'],
+    ['key' => 'programmes', 'group' => 'Programmes (dark section)', 'label' => 'Programme cards', 'type' => 'list', 'item' => 'Card', 'add' => false,
+     'fields' => [
+         ['key' => 'title', 'label' => 'Heading', 'type' => 'text', 'max' => 60, 'required' => true],
+         ['key' => 'sub', 'label' => 'Orange line', 'type' => 'text', 'max' => 60],
+         ['key' => 'text', 'label' => 'Text', 'type' => 'textarea', 'max' => 400, 'required' => true],
+         ['key' => 'tags', 'label' => 'Tags on the photo (comma separated)', 'type' => 'text', 'max' => 60],
+         ['key' => 'button', 'label' => 'Button text', 'type' => 'text', 'max' => 30, 'required' => true],
+         ['key' => 'link', 'label' => 'Button goes to', 'type' => 'fixed'],
+         ['key' => 'image', 'label' => 'Photo', 'type' => 'image', 'required' => true],
+         ['key' => 'alt', 'label' => 'What the photo shows', 'type' => 'text', 'max' => 200, 'required' => true],
+     ],
+     'default' => [
+         ['title' => 'Early Years', 'sub' => 'Pre-K to EPY-2', 'tags' => 'Pre-Primary', 'button' => 'Explore Admissions', 'link' => 'admissions/', 'show' => true,
+          'image' => 'early-years', 'alt' => 'Pre-Primary children sitting in a circle with their teacher',
+          'text' => 'Warm, interactive classrooms where children learn through stories, sensory play, music and movement, art activities, AV learning, and guided free play.'],
+         ['title' => 'IB Pathway', 'sub' => 'Inquiry-based learning', 'tags' => 'IB', 'button' => 'Explore IB', 'link' => 'top-ib-school-kompally-hyd/', 'show' => true,
+          'image' => 'ib-primary', 'alt' => 'Primary students learning with abacus frames in class',
+          'text' => 'The IB pathway builds inquiry skills, global understanding, research ability, and independent thinking.'],
+         ['title' => 'CBSE Programme', 'sub' => 'NEP-aligned foundations', 'tags' => 'CBSE', 'button' => 'Explore CBSE', 'link' => 'best-cbse-school-kompally-hyd/', 'show' => true,
+          'image' => 'cbse-lab', 'alt' => 'Students doing an experiment in the science lab',
+          'text' => 'The CBSE programme strengthens conceptual clarity, NEP-aligned academic foundations, and structured progression.'],
+         ['title' => 'Activity Based Learning', 'sub' => 'Learning by doing', 'tags' => 'STEAM, Robotics', 'button' => 'Explore More', 'link' => 'activitybased/', 'show' => true,
+          'image' => 'why-3', 'alt' => 'Teacher and students in safety goggles doing an experiment in the science lab',
+          'text' => 'Hands-on learning, STEAM labs, robotics, sports, and real-world experiences that strengthen understanding.'],
+         ['title' => 'Holistic Education', 'sub' => 'Beyond the classroom', 'tags' => 'Whole child', 'button' => 'Explore More', 'link' => 'academics/holistic-education-kompally/', 'show' => true,
+          'image' => 'sports-1', 'alt' => 'Young students cheering together on a rope climbing frame under a tree',
+          'text' => 'Holistic education focused on academics, creativity, emotional growth, sports, life skills, and real-world readiness.'],
+     ]],
+
+    ['key' => 'blog_title', 'group' => 'Blog', 'label' => 'Heading', 'type' => 'text', 'max' => 80, 'required' => true, 'default' => 'For Parents',
+     'hint' => 'The three articles shown are chosen automatically once the blog is in the CMS.'],
+],
+    seo_fields('Best IB & CBSE School in Kompally, Hyderabad | Meridian School Kompally',
+        'Meridian School Kompally offers IB and CBSE programmes from Pre-K to Grade 8 on a 6-acre campus with STEAM labs, sports and safe transport. Admissions for {year} are open.')
+)];
