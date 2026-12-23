@@ -170,6 +170,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $added++;
             }
+            if (crm_ready()) {
+                crm_fill_first_contact($pdo);
+            }
             $pdo->commit();
         } catch (Throwable $ex) {
             $pdo->rollBack();

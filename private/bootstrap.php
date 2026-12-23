@@ -6,8 +6,10 @@ date_default_timezone_set('Asia/Kolkata');
 mb_internal_encoding('UTF-8');
 
 const PRIVATE_DIR = __DIR__;
-// Same status list the old dashboard used, so imported records keep their exact status.
-const ENQUIRY_STATUSES = ['New', 'Pending', 'Contacted', 'Reschedule the call', 'Closed', 'Rejected'];
+// The admissions pipeline, in order. The last two are for enquiries that end without an admission.
+const ENQUIRY_STATUSES = ['New', 'Follow up', 'Appointment Scheduled', 'Campus Visited', 'Admission Confirmed', 'Closed', 'Rejected'];
+// Statuses used before the CRM update, and what each one became.
+const LEGACY_STATUSES = ['Pending' => 'Follow up', 'Contacted' => 'Follow up', 'Reschedule the call' => 'Follow up'];
 const CAREER_STATUSES  = ['Pending', 'Contacted', 'Interview Scheduled', 'Accepted', 'Rejected'];
 const SOURCES = [
     'landing'    => 'Landing page',
@@ -73,6 +75,20 @@ const ENQUIRY_EXTRA_COLUMNS = [
     'extra'         => 'TEXT NULL',
 ];
 
+// Columns the CRM adds: [table => [column => definition]].
+const CRM_COLUMNS = [
+    'enquiries' => [
+        'next_follow_up'   => 'DATE NULL',
+        'lost_reason'      => 'VARCHAR(60) NULL',
+        'first_contact_at' => 'DATETIME NULL',
+    ],
+    'activity' => [
+        'status_from' => 'VARCHAR(30) NULL',
+        'status_to'   => 'VARCHAR(30) NULL',
+        'info'        => 'TEXT NULL',
+    ],
+];
+
 function column_exists(PDO $pdo, string $table, string $column): bool
 {
     if (config('db_driver', 'mysql') === 'sqlite') {
@@ -128,7 +144,81 @@ function install_schema(PDO $pdo): array
         $pdo->exec('CREATE UNIQUE INDEX idx_enq_external ON enquiries (external_id)');
         $changes[] = 'Added index idx_enq_external';
     }
+    return array_merge($changes, install_crm($pdo));
+}
+
+/** CRM part of the database update: wider status column, new columns, then the old statuses are moved to the new list. */
+function install_crm(PDO $pdo): array
+{
+    $changes = [];
+    if (config('db_driver', 'mysql') !== 'sqlite') {
+        // "Appointment Scheduled" is 21 letters and the old column held 20
+        $len = (int)$pdo->query("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enquiries' AND COLUMN_NAME = 'status'")->fetchColumn();
+        if ($len < 30) {
+            $pdo->exec("ALTER TABLE enquiries MODIFY status VARCHAR(30) NOT NULL DEFAULT 'New'");
+            $changes[] = 'Made room for the longer status names';
+        }
+    }
+    foreach (CRM_COLUMNS as $table => $cols) {
+        foreach ($cols as $col => $def) {
+            if (!column_exists($pdo, $table, $col)) {
+                $pdo->exec("ALTER TABLE $table ADD COLUMN $col $def");
+                $changes[] = "Added column $table.$col";
+            }
+        }
+    }
+    foreach (['idx_enq_follow' => ['enquiries', 'next_follow_up'], 'idx_enq_assigned' => ['enquiries', 'assigned_to'], 'idx_appt_start' => ['appointments', 'starts_at'], 'idx_appt_enquiry' => ['appointments', 'enquiry_id']] as $ix => [$table, $col]) {
+        if (!index_exists($pdo, $table, $ix)) {
+            $pdo->exec("CREATE INDEX $ix ON $table ($col)");
+        }
+    }
+    $pdo->beginTransaction();
+    try {
+        foreach (LEGACY_STATUSES as $old => $new) {
+            // the old status is kept in each lead's history
+            $pdo->prepare("INSERT INTO activity (entity, entity_id, action, status_from, status_to, info, created_at) SELECT 'enquiry', id, 'migrated', status, ?, 'Status list updated', ? FROM enquiries WHERE status = ?")
+                ->execute([$new, now(), $old]);
+            $st = $pdo->prepare('UPDATE enquiries SET status = ? WHERE status = ?');
+            $st->execute([$new, $old]);
+            if ($st->rowCount()) {
+                $changes[] = $st->rowCount() . ' enquiries moved from "' . $old . '" to "' . $new . '"';
+            }
+        }
+        crm_fill_first_contact($pdo);
+        crm_put_setting($pdo, 'schema', '1');
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
     return $changes;
+}
+
+/** Works out when staff first dealt with older leads, from their first comment or status change. */
+function crm_fill_first_contact(PDO $pdo): void
+{
+    $pdo->exec("UPDATE enquiries SET first_contact_at = (SELECT MIN(a.created_at) FROM activity a WHERE a.entity = 'enquiry' AND a.entity_id = enquiries.id AND a.action IN ('note', 'status', 'update')) WHERE first_contact_at IS NULL");
+}
+
+function crm_put_setting(PDO $pdo, string $key, string $value): void
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM crm_settings WHERE k = ?');
+    $st->execute([$key]);
+    $pdo->prepare((int)$st->fetchColumn() ? 'UPDATE crm_settings SET v = ? WHERE k = ?' : 'INSERT INTO crm_settings (v, k) VALUES (?, ?)')->execute([$value, $key]);
+}
+
+/** True once the CRM database update has finished. */
+function crm_ready(): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        try {
+            $ready = db()->query("SELECT v FROM crm_settings WHERE k = 'schema'")->fetchColumn() === '1';
+        } catch (Throwable $ex) {
+            $ready = false;
+        }
+    }
+    return $ready;
 }
 
 function db_table_names(PDO $pdo): array
@@ -209,9 +299,9 @@ function format_date(?string $dt, bool $withTime = false): string
     return $t ? date($withTime ? 'd M Y, g:i a' : 'd M Y', $t) : '';
 }
 
-function send_mail(string $subject, string $body): bool
+function send_mail(string $subject, string $body, ?string $to = null): bool
 {
-    $to = (string)config('notify_email', '');
+    $to = $to ?? (string)config('notify_email', '');
     if ($to === '') {
         return false;
     }
@@ -295,10 +385,19 @@ function require_login(): array
 
 function require_admin(): array
 {
+    return require_role('admin');
+}
+
+// admin: everything. staff: enquiries, appointments and careers.
+const ROLES = ['admin' => 'Admin', 'staff' => 'Staff'];
+
+/** Signed-in user whose role is one of $roles; anyone else gets a 403. */
+function require_role(string ...$roles): array
+{
     $user = require_login();
-    if ($user['role'] !== 'admin') {
+    if (!in_array($user['role'], $roles, true)) {
         http_response_code(403);
-        exit('Only admins can open this page.');
+        exit('Your login does not have access to this page.');
     }
     return $user;
 }

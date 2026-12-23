@@ -2,17 +2,22 @@
 declare(strict_types=1);
 require __DIR__ . '/../private/bootstrap.php';
 require PRIVATE_DIR . '/admin_ui.php';
-$user = require_login();
+require PRIVATE_DIR . '/crm.php';
+require PRIVATE_DIR . '/crm_ui.php';
+$user = require_role('admin', 'staff');
+crm_require('Enquiry', 'enquiries', $user);
 $pdo = db();
 
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+$back = (string)($_GET['back'] ?? $_POST['back'] ?? 'enquiries');
+$backUrl = crm_back_url($back);
 $st = $pdo->prepare('SELECT * FROM enquiries WHERE id = ?');
 $st->execute([$id]);
 $enq = $st->fetch();
 if (!$enq) {
     http_response_code(404);
     admin_header('Not found', 'enquiries', $user);
-    echo '<p class="back"><a href="/admin/enquiries.php">&larr; Back to enquiries</a></p><div class="card">That enquiry doesn\'t exist. It may have been deleted.</div>';
+    echo '<p class="back"><a href="' . e($backUrl) . '">&larr; Back</a></p><div class="card">That enquiry doesn\'t exist. It may have been deleted.</div>';
     admin_footer();
     exit;
 }
@@ -20,14 +25,14 @@ if (!$enq) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $do = (string)($_POST['do'] ?? '');
-    $self = '/admin/enquiry.php?id=' . $id;
-    if ($do === 'status') {
-        $new = (string)($_POST['status'] ?? '');
-        if (in_array($new, ENQUIRY_STATUSES, true) && $new !== $enq['status']) {
-            $pdo->prepare('UPDATE enquiries SET status = ?, updated_at = ? WHERE id = ?')->execute([$new, now(), $id]);
-            log_activity('enquiry', $id, (int)$user['id'], 'status', $enq['status'] . ' to ' . $new);
-            flash('Status changed to ' . $new . '.');
+    $self = crm_lead_url($id, $back);
+    if ($do === 'update') {
+        $res = crm_update_lead($enq, $user, $_POST);
+        flash($res['message'], $res['ok'] ? 'ok' : 'err');
+        if ($res['ok']) {
+            redirect($backUrl);                      // straight back to the same tab, filters and page
         }
+        crm_keep_input('lead' . $id, $res);
     } elseif ($do === 'assign') {
         $to = (int)($_POST['assigned_to'] ?? 0);
         $name = 'nobody';
@@ -43,20 +48,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('UPDATE enquiries SET assigned_to = ?, updated_at = ? WHERE id = ?')->execute([$to ?: null, now(), $id]);
         log_activity('enquiry', $id, (int)$user['id'], 'assigned', 'Assigned to ' . $name);
         flash($to ? 'Assigned to ' . $name . '.' : 'Assignment removed.');
-    } elseif ($do === 'note') {
-        $note = clean_text((string)($_POST['note'] ?? ''), 2000);
-        if ($note === '') {
-            flash('Write a note first.', 'err');
-        } else {
-            log_activity('enquiry', $id, (int)$user['id'], 'note', $note);
-            $pdo->prepare('UPDATE enquiries SET updated_at = ? WHERE id = ?')->execute([now(), $id]);
-            flash('Note saved.');
-        }
     } elseif ($do === 'delete' && $user['role'] === 'admin') {
+        $pdo->prepare('DELETE FROM appointments WHERE enquiry_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM activity WHERE entity = ? AND entity_id = ?')->execute(['enquiry', $id]);
         $pdo->prepare('DELETE FROM enquiries WHERE id = ?')->execute([$id]);
         flash('Enquiry deleted.');
-        redirect('/admin/enquiries.php');
+        redirect($backUrl);
     }
     redirect($self);
 }
@@ -67,9 +64,16 @@ if ($enq['assigned_to']) {
     $a->execute([(int)$enq['assigned_to']]);
     $assignee = (string)$a->fetchColumn();
 }
-$log = $pdo->prepare('SELECT a.id, a.action, a.detail, a.created_at, COALESCE(u.name, a.author) AS who FROM activity a LEFT JOIN admin_users u ON u.id = a.user_id WHERE a.entity = ? AND a.entity_id = ? ORDER BY a.created_at DESC, a.id DESC');
-$log->execute(['enquiry', $id]);
-$activity = $log->fetchAll();
+$st = $pdo->prepare('SELECT a.*, u.name AS staff_name FROM appointments a LEFT JOIN admin_users u ON u.id = a.staff_id WHERE a.enquiry_id = ? ORDER BY a.starts_at DESC');
+$st->execute([$id]);
+$appts = $st->fetchAll();
+$others = [];
+if ($enq['phone'] !== '') {
+    $st = $pdo->prepare('SELECT id, child_name, parent_name, status, source, created_at FROM enquiries WHERE phone = ? AND id <> ? ORDER BY created_at DESC');
+    $st->execute([$enq['phone'], $id]);
+    $others = $st->fetchAll();
+}
+[$old, $override] = crm_kept_input('lead' . $id);
 
 function show(string $label, ?string $value): void
 {
@@ -79,18 +83,17 @@ function show(string $label, ?string $value): void
     echo '<div class="field"><div class="l">' . e($label) . '</div><div class="v">' . e($value) . '</div></div>';
 }
 
-$wa = 'https://wa.me/91' . $enq['phone'];
 admin_header('Enquiry ' . $id, 'enquiries', $user);
 ?>
-<a class="back" href="/admin/enquiries.php">&larr; Back to enquiries</a>
+<a class="back" href="<?= e($backUrl) ?>">&larr; Back</a>
 <div class="head">
   <div>
-    <h1><?= e($enq['parent_name']) ?> <?= status_pill($enq['status']) ?></h1>
+    <h1><?= e(crm_lead_name($enq)) ?> <?= status_pill($enq['status']) ?> <?= crm_follow_label($enq['next_follow_up']) ?></h1>
     <p class="sub">Enquiry <?= $id ?>, received <?= e(format_date($enq['created_at'], true)) ?> from the <?= e(strtolower(SOURCES[$enq['source']] ?? $enq['source'])) ?></p>
   </div>
   <div class="btns no-print">
     <?php if ($enq['phone'] !== ''): ?><a class="btn btn-green" href="tel:+91<?= e($enq['phone']) ?>">Call</a>
-    <a class="btn" href="<?= e($wa) ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?>
+    <a class="btn" href="<?= e(crm_wa_link($enq['phone'], crm_setting('wa_hello'), $enq)) ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?>
     <?php if ($enq['email']): ?><a class="btn" href="mailto:<?= e($enq['email']) ?>">Email</a><?php endif; ?>
     <button type="button" class="btn" onclick="window.print()">Print</button>
   </div>
@@ -116,48 +119,53 @@ admin_header('Enquiry ' . $id, 'enquiries', $user);
     show('Lead form', $enq['form_name'] ?? '');
     show('Ad link tags', trim(implode(' / ', array_filter([$enq['utm_source'] ?? '', $enq['utm_medium'] ?? '', $enq['utm_campaign'] ?? '', $enq['utm_content'] ?? '']))));
     show('Assigned to', $assignee);
+    show('Reason', $enq['lost_reason']);
     ?>
+    <?php if ($others): ?>
+    <h3 style="margin:18px 0 8px">Other enquiries from this number</h3>
+    <ul class="plain"><?php foreach ($others as $o): ?>
+      <li><a href="<?= e(crm_lead_url((int)$o['id'], $back)) ?>"><?= e($o['child_name'] ?: $o['parent_name']) ?></a> <?= status_pill($o['status']) ?> <span class="small"><?= e((SOURCES[$o['source']] ?? $o['source']) . ', ' . format_date($o['created_at'])) ?></span></li>
+    <?php endforeach; ?></ul>
+    <?php endif; ?>
   </div>
-  <div class="stack no-print">
-    <div class="card f">
-      <h3 style="margin:0 0 12px">Follow-up</h3>
-      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="do" value="status">
-        <div class="l">Status</div>
-        <div class="statusbtns" style="margin-top:6px">
-          <?php foreach (ENQUIRY_STATUSES as $s): ?><button type="submit" name="status" value="<?= e($s) ?>" class="<?= $s === $enq['status'] ? 'on' : '' ?>"><?= e($s) ?></button><?php endforeach; ?>
-        </div>
-      </form>
-      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="do" value="assign">
+  <div class="stack">
+    <div class="card no-print">
+      <h3 style="margin:0 0 12px">Update this enquiry</h3>
+      <?php crm_update_form($enq, $back, 'u-', $user, $old, $override); ?>
+    </div>
+    <?php if ($appts): ?>
+    <div class="card">
+      <h3 style="margin:0 0 12px">Appointments</h3>
+      <?php foreach ($appts as $a): ?>
+      <div class="appt">
+        <div><strong><?= e($a['type']) ?></strong>, <?= e(crm_when($a['starts_at'])) ?> <?= status_pill($a['status']) ?><div class="small"><?= e($a['staff_name'] ? 'With ' . $a['staff_name'] : 'Nobody assigned') ?></div></div>
+        <?php if ($a['status'] === 'Scheduled'): ?><div class="btns no-print" style="margin-top:8px">
+          <?php if ($enq['phone'] !== ''): ?><a class="btn btn-s" target="_blank" rel="noopener" href="<?= e(crm_wa_link($enq['phone'], crm_setting('wa_confirm'), $enq, $a)) ?>">WhatsApp confirmation</a>
+          <a class="btn btn-s" target="_blank" rel="noopener" href="<?= e(crm_wa_link($enq['phone'], crm_setting('wa_reminder'), $enq, $a)) ?>">WhatsApp reminder</a><?php endif; ?>
+          <?php [$aOld, $aOver] = crm_kept_input('appt' . $a['id']); crm_outcome_form($a, 'enquiry?id=' . $id . '&back=' . rawurlencode($back), $aOld, $aOver); ?>
+        </div><?php endif; ?>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <div class="card f no-print">
+      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="back" value="<?= e($back) ?>"><input type="hidden" name="do" value="assign">
         <label class="l" for="assigned_to">Assigned to</label>
         <div style="display:flex;gap:8px"><select id="assigned_to" name="assigned_to">
-          <option value="0">Unassigned</option>
-          <?php foreach (users_for_select() as $u): ?><option value="<?= (int)$u['id'] ?>"<?= (int)$enq['assigned_to'] === (int)$u['id'] ? ' selected' : '' ?>><?= e($u['name']) ?></option><?php endforeach; ?>
+          <?= crm_people_options((int)$enq['assigned_to'], 'Unassigned') ?>
         </select><button class="btn" type="submit">Assign</button></div>
-      </form>
-      <form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="do" value="note">
-        <label class="l" for="note">Comments</label>
-        <textarea id="note" name="note" rows="3" maxlength="2000" placeholder="Spoke to parent, campus visit on Saturday"></textarea>
-        <div style="margin-top:8px"><button class="btn btn-red" type="submit">Add Comment</button></div>
       </form>
     </div>
     <div class="card">
-      <h3 style="margin:0 0 12px">Activity</h3>
-      <ul class="timeline">
-      <?php foreach ($activity as $a): ?>
-        <li>
-          <strong><?= e(['created' => 'Enquiry received', 'status' => 'Status changed', 'assigned' => 'Assignment', 'note' => 'Comment'][$a['action']] ?? $a['action']) ?></strong>
-          <span class="small"> &middot; <?= e(format_date($a['created_at'], true)) ?><?= $a['who'] ? ' &middot; ' . e($a['who']) : '' ?></span>
-          <?php if ($a['action'] === 'note'): ?><div class="note"><?= e($a['detail']) ?></div>
-          <?php elseif ($a['detail']): ?><div class="small"><?= e($a['detail']) ?></div><?php endif; ?>
-        </li>
-      <?php endforeach; ?>
-      </ul>
+      <h3 style="margin:0 0 12px">Timeline</h3>
+      <?php crm_timeline($id); ?>
     </div>
     <?php if ($user['role'] === 'admin'): ?>
-    <form method="post" onsubmit="return confirm('Delete this enquiry for good? This cannot be undone.')"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="do" value="delete">
+    <form method="post" class="no-print" onsubmit="return confirm('Delete this enquiry for good? This cannot be undone.')"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="back" value="<?= e($back) ?>"><input type="hidden" name="do" value="delete">
       <button class="btn btn-danger" type="submit">Delete enquiry</button>
     </form>
     <?php endif; ?>
   </div>
 </div>
+<script src="/admin/assets/crm.js?v=1" defer></script>
 <?php admin_footer();

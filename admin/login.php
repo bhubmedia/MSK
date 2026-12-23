@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta name="robots" content="noindex, nofollow">
 <title>Sign in | Meridian admin</title>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/admin/assets/admin.css?v=4">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=6">
 </head>
 <body>
 <div class="login-wrap">

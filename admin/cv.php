@@ -2,7 +2,7 @@
 // Sends a CV to a signed-in admin. CVs are stored outside the public web and never linked directly.
 declare(strict_types=1);
 require __DIR__ . '/../private/bootstrap.php';
-require_login();
+require_role('admin', 'staff');
 
 $st = db()->prepare('SELECT cv_file, cv_original, name FROM career_applications WHERE id = ?');
 $st->execute([(int)($_GET['id'] ?? 0)]);

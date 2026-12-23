@@ -90,20 +90,25 @@ function import_status(string $v): string
             return $known;
         }
     }
+    foreach (LEGACY_STATUSES as $old => $new) {     // files exported before the CRM update
+        if (strtolower($old) === $s) {
+            return $new;
+        }
+    }
     if (preg_match('/reject|lost|invalid|not interested/', $s)) {
         return 'Rejected';
     }
-    if (preg_match('/reschedul|visit|schedul|appoint/', $s)) {
-        return 'Reschedule the call';
+    if (preg_match('/admit|admission|enrol/', $s)) {
+        return 'Admission Confirmed';
     }
-    if (preg_match('/clos|done|resolv|complete|admit|enrol/', $s)) {
+    if (preg_match('/visited/', $s)) {
+        return 'Campus Visited';
+    }
+    if (preg_match('/clos|done|resolv|complete/', $s)) {
         return 'Closed';
     }
-    if (preg_match('/contact|call|progress|follow|reach|connect|interest/', $s)) {
-        return 'Contacted';
-    }
-    if (preg_match('/pend|wait/', $s)) {
-        return 'Pending';
+    if (preg_match('/contact|call|progress|follow|reach|connect|interest|pend|wait|visit|schedul|appoint/', $s)) {
+        return 'Follow up';
     }
     return 'New';
 }

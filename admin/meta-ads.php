@@ -6,7 +6,7 @@ require PRIVATE_DIR . '/admin_ui.php';
 require PRIVATE_DIR . '/meta_lib.php';
 $user = require_admin();
 
-$days = in_array((int)($_GET['days'] ?? 30), [7, 14, 30], true) ? (int)$_GET['days'] : 30;
+$days = in_array((int)($_GET['days'] ?? 30), [7, 14, 30], true) ? (int)($_GET['days'] ?? 30) : 30;
 $show = in_array($_GET['show'] ?? 'running', ['running', 'paused', 'all'], true) ? (string)($_GET['show'] ?? 'running') : 'running';
 $q = trim((string)($_GET['q'] ?? ''));
 meta_page('Meta Ads: ads', 'ads', $user);

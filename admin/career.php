@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../private/bootstrap.php';
 require PRIVATE_DIR . '/admin_ui.php';
-$user = require_login();
+$user = require_role('admin', 'staff');
 $pdo = db();
 
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);

@@ -128,3 +128,22 @@ CREATE TABLE IF NOT EXISTS meta_log (
   message TEXT NULL,
   created_at TEXT NOT NULL
 );
+
+-- ---------------------------------------------------------------- CRM
+CREATE TABLE IF NOT EXISTS appointments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  enquiry_id INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  starts_at TEXT NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 30,
+  staff_id INTEGER NULL,
+  status TEXT NOT NULL DEFAULT 'Scheduled',
+  created_by INTEGER NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_settings (
+  k TEXT NOT NULL PRIMARY KEY,
+  v TEXT NULL
+);

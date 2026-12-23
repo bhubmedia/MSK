@@ -97,3 +97,29 @@ tfoot td{font-weight:600;background:#faf7f5}
 .brand img{display:block;width:100%;height:auto;max-width:100%}
 .side .brand{padding:8px 10px}
 .login-card .brand img{max-width:260px;margin:0 auto}
+
+/* ---- CRM ---- */
+.p-muted{background:#efebe7;color:#555}
+.content{max-width:1400px}
+h2.section{font-size:16px;margin:22px 0 8px}.section-box{margin-bottom:8px}.empty-s{padding:14px 18px;color:var(--muted)}
+a.metric{color:inherit}a.metric:hover{text-decoration:none;background:#e6e0db}
+.count{display:inline-block;background:#efebe7;color:#555;border-radius:999px;padding:0 8px;font-size:12px;font-weight:500}
+.status-tabs{position:sticky;top:0;background:var(--bg);z-index:5;margin-bottom:14px;gap:2px}.status-tabs a{white-space:nowrap;padding:10px;margin-bottom:0}
+@media(max-width:860px){.status-tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}}
+@media print{.status-tabs{display:none}}
+.btn-s{padding:5px 11px;border-radius:8px;font-size:13px}
+.leads .comment{min-width:220px;max-width:360px;overflow-wrap:anywhere}.wrap{overflow-wrap:anywhere}
+.chips{border:0;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:8px}.chips legend{color:var(--muted);font-size:12px;margin-bottom:6px;padding:0}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}.chips label{position:relative}
+.chips span{display:block;padding:7px 13px;border-radius:10px;border:1px solid transparent;background:#f1eeeb;cursor:pointer}.chips span:hover{background:#e8e3df}
+.chips input:checked+span{background:#dbeafe;border-color:#3b82f6;color:#1e40af;font-weight:600}.chips input:focus-visible+span{outline:2px solid #1e40af;outline-offset:2px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.person{margin-bottom:12px}
+.box{background:#faf7f5;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.check{display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:500}.f .check input{width:auto}
+.crm-form:not(:has(input[value="Appointment Scheduled"]:checked)) .only-appt,
+.crm-form:not(:has(input[value="Closed"]:checked,input[value="Rejected"]:checked)) .only-lost,
+.crm-form:has(input[value="Admission Confirmed"]:checked,input[value="Closed"]:checked,input[value="Rejected"]:checked) .only-active{display:none}
+.dialog{border:0;border-radius:14px;padding:20px 22px;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;color:var(--text)}.dialog::backdrop{background:#0007}.dialog h2{font-size:18px;margin:0}
+.outcome>summary{list-style:none}.outcome>summary::-webkit-details-marker{display:none}.outcome[open]{flex-basis:100%}.outcome .box{margin-top:8px;max-width:460px}
+.appt{padding:10px 0;border-top:1px solid var(--line)}.appt:first-of-type{border-top:0;padding-top:0}
+.plain{list-style:none;margin:0;padding:0}.plain li{margin-bottom:8px}

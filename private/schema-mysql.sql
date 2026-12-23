@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS enquiries (
   class_applying VARCHAR(40) NULL,
   curriculum VARCHAR(30) NULL,
   message TEXT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'New',
+  status VARCHAR(30) NOT NULL DEFAULT 'New',
   assigned_to INT UNSIGNED NULL,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
@@ -141,4 +141,23 @@ CREATE TABLE IF NOT EXISTS meta_log (
   message TEXT NULL,
   created_at DATETIME NOT NULL,
   INDEX idx_meta_log_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------- CRM
+CREATE TABLE IF NOT EXISTS appointments (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  enquiry_id INT UNSIGNED NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  starts_at DATETIME NOT NULL,
+  minutes INT UNSIGNED NOT NULL DEFAULT 30,
+  staff_id INT UNSIGNED NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS crm_settings (
+  k VARCHAR(60) NOT NULL PRIMARY KEY,
+  v TEXT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

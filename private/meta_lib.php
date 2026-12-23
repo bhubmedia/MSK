@@ -386,7 +386,7 @@ function meta_form_defaults(?array $form): array
     $d = ($form && !empty($form['form_defaults'])) ? json_decode((string)$form['form_defaults'], true) : [];
     $d = is_array($d) ? $d : [];
     return [
-        'status'      => in_array($d['status'] ?? '', ENQUIRY_STATUSES, true) ? $d['status'] : 'New',
+        'status'      => in_array($d['status'] ?? '', ENQUIRY_STATUSES, true) ? $d['status'] : (LEGACY_STATUSES[$d['status'] ?? ''] ?? 'New'),
         'assigned_to' => (int)($d['assigned_to'] ?? 0),
     ];
 }
@@ -1198,5 +1198,5 @@ function meta_refresh_widget(bool $reloadWhenDone = false): void
     echo '<span id="meta-refresh-box" class="meta-refresh" data-csrf="' . e(csrf_token()) . '" data-auto="' . ($auto ? '1' : '0') . '" data-reload="' . ($reloadWhenDone ? '1' : '0') . '">'
         . '<span class="small" id="meta-last" title="' . e($last ? format_date($last, true) : 'Not refreshed yet') . '">Meta leads refreshed <b id="meta-last-text">' . e(meta_ago($last)) . '</b></span> '
         . '<button type="button" class="btn" id="meta-refresh">Refresh</button></span>'
-        . '<script src="/admin/assets/meta-refresh.js?v=2" defer></script>';
+        . '<script src="/admin/assets/meta-refresh.js?v=3" defer></script>';
 }

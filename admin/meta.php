@@ -6,7 +6,7 @@ require PRIVATE_DIR . '/admin_ui.php';
 require PRIVATE_DIR . '/meta_lib.php';
 $user = require_admin();
 
-$days = in_array((int)($_GET['days'] ?? 7), [7, 14, 30], true) ? (int)$_GET['days'] : 7;
+$days = in_array((int)($_GET['days'] ?? 7), [7, 14, 30], true) ? (int)($_GET['days'] ?? 7) : 7;
 meta_page('Meta Ads', 'overview', $user);
 
 $pdo = db();

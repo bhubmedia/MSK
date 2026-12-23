@@ -8,14 +8,19 @@ function admin_header(string $title, string $active, array $user): void
     header('Cache-Control: no-store');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: same-origin');
-    $nav = [
-        'enquiries' => ['/admin/enquiries.php', 'Enquiries', '&#128203;'],
-        'careers'   => ['/admin/careers.php', 'Careers', '&#128188;'],
-    ];
+    $nav = [];
+    if (in_array($user['role'], ['admin', 'staff'], true)) {
+        $nav['my-day'] = ['/admin/my-day.php', 'My day', ''];
+        $nav['enquiries'] = ['/admin/enquiries.php', 'Enquiries', '&#128203;'];
+        $nav['appointments'] = ['/admin/appointments.php', 'Appointments', ''];
+        $nav['careers'] = ['/admin/careers.php', 'Careers', '&#128188;'];
+    }
     if ($user['role'] === 'admin') {
+        $nav['reports'] = ['/admin/reports.php', 'Reports', ''];
         $nav['meta'] = ['/admin/meta.php', 'Meta Ads', ''];
         $nav['import'] = ['/admin/import.php', 'Import enquiries', ''];
-        $nav['users'] = ['/admin/users.php', 'Admin users', '&#128101;'];
+        $nav['users'] = ['/admin/users.php', 'Team logins', '&#128101;'];
+        $nav['crm-settings'] = ['/admin/crm-settings.php', 'CRM settings', ''];
     }
     ?><!DOCTYPE html>
 <html lang="en">
@@ -25,7 +30,7 @@ function admin_header(string $title, string $active, array $user): void
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> | Meridian admin</title>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/admin/assets/admin.css?v=4">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=6">
 </head>
 <body>
 <div class="shell">
@@ -42,7 +47,7 @@ function admin_header(string $title, string $active, array $user): void
     <header class="top">
       <button type="button" class="menu" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">&#9776;</button>
       <strong class="page-title">Dashboard</strong>
-      <span class="who"><?= e($user['name']) ?> &middot; <?= e($user['email']) ?></span>
+      <a class="who" href="/admin/account.php"><?= e($user['name']) ?> &middot; My account</a>
     </header>
     <main class="content">
 <?php
@@ -66,8 +71,10 @@ function admin_footer(): void
 function status_pill(string $status): string
 {
     $cls = [
-        'New' => 'p-new', 'Pending' => 'p-pending', 'Contacted' => 'p-contacted', 'Reschedule the call' => 'p-visit',
-        'Shortlisted' => 'p-visit', 'Interview Scheduled' => 'p-visit', 'Accepted' => 'p-closed', 'Closed' => 'p-closed', 'Rejected' => 'p-rejected',
+        'New' => 'p-new', 'Follow up' => 'p-pending', 'Appointment Scheduled' => 'p-visit', 'Campus Visited' => 'p-contacted', 'Admission Confirmed' => 'p-closed',
+        'Scheduled' => 'p-visit', 'Completed' => 'p-closed', 'No-show' => 'p-rejected', 'Cancelled' => 'p-muted',
+        'Pending' => 'p-pending', 'Contacted' => 'p-contacted', 'Reschedule the call' => 'p-visit',
+        'Shortlisted' => 'p-visit', 'Interview Scheduled' => 'p-visit', 'Accepted' => 'p-closed', 'Closed' => 'p-muted', 'Rejected' => 'p-rejected',
     ][$status] ?? 'p-new';
     return '<span class="pill ' . $cls . '">' . e($status) . '</span>';
 }
@@ -97,7 +104,7 @@ function admin_options(array $options, string $selected, string $blank = ''): st
  * Builds the WHERE part shared by the list pages and the CSV export.
  * Returns [sqlFragment, params].
  */
-function list_filters(string $kind): array
+function list_filters(string $kind, bool $withStatus = true): array
 {
     $where = [];
     $params = [];
@@ -119,7 +126,7 @@ function list_filters(string $kind): array
         }
         $where[] = '(' . implode(' OR ', $parts) . ')';
     }
-    if ($status !== '' && in_array($status, $kind === 'enquiry' ? ENQUIRY_STATUSES : CAREER_STATUSES, true)) {
+    if ($withStatus && $status !== '' && in_array($status, $kind === 'enquiry' ? ENQUIRY_STATUSES : CAREER_STATUSES, true)) {
         $where[] = 'status = ?';
         $params[] = $status;
     }
@@ -138,6 +145,22 @@ function list_filters(string $kind): array
         if (preg_match('/^[A-Za-z0-9_]{1,40}$/', $ad)) {
             $where[] = 'ad_id = ?';
             $params[] = $ad;
+        }
+        $who = (string)($_GET['assigned'] ?? '');
+        if ($who === 'none') {
+            $where[] = 'assigned_to IS NULL';
+        } elseif ($who === 'me' || ctype_digit($who)) {
+            $where[] = 'assigned_to = ?';
+            $params[] = $who === 'me' ? (int)(current_user()['id'] ?? 0) : (int)$who;
+        }
+        $due = (string)($_GET['due'] ?? '');
+        if ($due === 'overdue' || $due === 'today') {
+            $where[] = 'next_follow_up ' . ($due === 'today' ? '= ?' : '< ?');
+            $params[] = date('Y-m-d');
+        } elseif ($due === 'none') {
+            $where[] = "next_follow_up IS NULL AND status NOT IN ('Admission Confirmed', 'Closed', 'Rejected')";
+        } elseif ($due === 'visit') {               // for checking old leads whose comments mention a visit
+            $where[] = "status IN ('New', 'Follow up') AND id IN (SELECT entity_id FROM activity WHERE entity = 'enquiry' AND action IN ('note', 'update') AND detail LIKE '%visit%')";
         }
     }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
